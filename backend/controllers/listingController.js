@@ -1,16 +1,27 @@
+
+const mongoose = require('mongoose');
 const Listing = require('../models/Listing');
 
-// 1. CREATE A NEW LISTING (Captures Explicit Form Coordinates)
+// 1. CREATE A NEW LISTING
 const createListing = async (req, res) => {
   try {
-    const { title, description, pricePerNight, location, lat, lng, amenities } = req.body;
+    const {
+      title,
+      description,
+      pricePerNight,
+      location,
+      lat,
+      lng,
+      amenities
+    } = req.body;
 
-    // Convert text strings from FormData safely into floating numbers for Leaflet
     const finalLat = parseFloat(lat);
     const finalLng = parseFloat(lng);
 
     if (isNaN(finalLat) || isNaN(finalLng)) {
-      return res.status(400).json({ message: 'Latitude and Longitude must be valid numerical coordinate values!' });
+      return res.status(400).json({
+        message: 'Latitude and Longitude must be valid numerical coordinate values!'
+      });
     }
 
     const newListing = new Listing({
@@ -18,17 +29,25 @@ const createListing = async (req, res) => {
       description,
       pricePerNight: Number(pricePerNight),
       location,
-      coordinates: { lat: finalLat, lng: finalLng }, // Saves custom coordinates directly to your schema object
-      images: req.file ? [req.file.path] : ["https://unsplash.com"],
-      amenities: amenities ? amenities.split(',').map(a => a.trim()) : [],
+      coordinates: {
+        lat: finalLat,
+        lng: finalLng
+      },
+      images: req.file ? [req.file.path] : ['https://unsplash.com'],
+      amenities: amenities
+        ? amenities.split(',').map(a => a.trim())
+        : [],
       host: req.user.id
     });
 
     const listing = await newListing.save();
+
     res.status(201).json(listing);
   } catch (err) {
     console.error('Mongoose Listing Coordinate Write Error:', err.message);
-    res.status(500).send('Server Error while establishing coordinates');
+    res.status(500).json({
+      message: 'Server Error while establishing coordinates'
+    });
   }
 };
 
@@ -39,24 +58,174 @@ const getAllListings = async (req, res) => {
     res.json(listings);
   } catch (err) {
     console.error(err.message);
-    res.status(500).send('Server Error fetching listings');
+    res.status(500).json({
+      message: 'Server Error fetching listings'
+    });
   }
 };
 
 // 3. GET SINGLE LISTING BY ID
 const getListingById = async (req, res) => {
   try {
-    const listing = await Listing.findById(req.params.id).populate('host', 'name email');
-    if (!listing) return res.status(404).json({ message: 'Listing not found!' });
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      return res.status(400).json({ message: 'Invalid listing ID' });
+    }
+
+    const listing = await Listing.findById(req.params.id)
+      .populate('host', 'name email');
+
+    if (!listing) {
+      return res.status(404).json({ message: 'Listing not found!' });
+    }
+
     res.json(listing);
   } catch (err) {
     console.error(err.message);
-    res.status(500).send('Server Error fetching single listing');
+    res.status(500).json({
+      message: 'Server Error fetching single listing'
+    });
+  }
+};
+
+// 4. UPDATE LISTING
+const updateListing = async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    if (!mongoose.isValidObjectId(id)) {
+      return res.status(400).json({ message: 'Invalid listing ID' });
+    }
+
+    const listing = await Listing.findById(id);
+
+    if (!listing) {
+      return res.status(404).json({ message: 'Listing not found' });
+    }
+
+    // Only the host who created this listing can update it.
+    if (listing.host.toString() !== req.user.id.toString()) {
+      return res.status(403).json({
+        message: 'You are not authorized to update this listing'
+      });
+    }
+
+    const {
+      title,
+      description,
+      pricePerNight,
+      location,
+      lat,
+      lng,
+      amenities
+    } = req.body;
+
+    // Update only fields provided in the request.
+    if (title !== undefined) listing.title = title;
+    if (description !== undefined) listing.description = description;
+    if (location !== undefined) listing.location = location;
+
+    if (pricePerNight !== undefined) {
+      const price = Number(pricePerNight);
+
+      if (!Number.isFinite(price) || price <= 0) {
+        return res.status(400).json({
+          message: 'Price per night must be a valid positive number'
+        });
+      }
+
+      listing.pricePerNight = price;
+    }
+
+    // Coordinates must be provided together.
+    if (lat !== undefined || lng !== undefined) {
+      const finalLat = Number(lat);
+      const finalLng = Number(lng);
+
+      if (
+        lat === undefined ||
+        lng === undefined ||
+        !Number.isFinite(finalLat) ||
+        !Number.isFinite(finalLng) ||
+        finalLat < -90 ||
+        finalLat > 90 ||
+        finalLng < -180 ||
+        finalLng > 180
+      ) {
+        return res.status(400).json({
+          message: 'Please provide valid latitude and longitude values'
+        });
+      }
+
+      listing.coordinates = {
+        lat: finalLat,
+        lng: finalLng
+      };
+    }
+
+    if (amenities !== undefined) {
+      listing.amenities = Array.isArray(amenities)
+        ? amenities
+        : amenities.split(',').map(a => a.trim()).filter(Boolean);
+    }
+
+    // Replace the existing image only if a new image was uploaded.
+    if (req.file) {
+      listing.images = [req.file.path];
+    }
+
+    const updatedListing = await listing.save();
+
+    res.json({
+      message: 'Listing updated successfully',
+      listing: updatedListing
+    });
+  } catch (err) {
+    console.error('Update Listing Error:', err.message);
+    res.status(500).json({
+      message: 'Server Error while updating listing'
+    });
+  }
+};
+
+// 5. DELETE LISTING
+const deleteListing = async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    if (!mongoose.isValidObjectId(id)) {
+      return res.status(400).json({ message: 'Invalid listing ID' });
+    }
+
+    const listing = await Listing.findById(id);
+
+    if (!listing) {
+      return res.status(404).json({ message: 'Listing not found' });
+    }
+
+    // Only the host who created this listing can delete it.
+    if (listing.host.toString() !== req.user.id.toString()) {
+      return res.status(403).json({
+        message: 'You are not authorized to delete this listing'
+      });
+    }
+
+    await Listing.findByIdAndDelete(id);
+
+    res.json({
+      message: 'Listing deleted successfully'
+    });
+  } catch (err) {
+    console.error('Delete Listing Error:', err.message);
+    res.status(500).json({
+      message: 'Server Error while deleting listing'
+    });
   }
 };
 
 module.exports = {
   createListing,
   getAllListings,
-  getListingById
+  getListingById,
+  updateListing,
+  deleteListing
 };

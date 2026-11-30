@@ -1,12 +1,27 @@
+
 const express = require('express');
 const router = express.Router();
-const { createBooking, getUserBookings } = require('../controllers/bookingController');
-const auth = require('../middleware/auth'); // Secure authentication gateway
 
-// Route: POST /api/bookings (PROTECTED - Must be logged in to book a stay)
+const {
+  createBooking,
+  getUserBookings,
+  getHostBookings,
+  updateBookingStatus
+} = require('../controllers/bookingController');
+
+const auth = require('../middleware/auth');
+const host = require('../middleware/host');
+
+// GUEST: Create booking
 router.post('/', auth, createBooking);
 
-// Route: GET /api/bookings/my-trips (PROTECTED - Must be logged in to view your trips)
+// GUEST: View personal bookings
 router.get('/my-trips', auth, getUserBookings);
+
+// HOST: View bookings for own listings
+router.get('/host-bookings', auth, host, getHostBookings);
+
+// HOST: Confirm or cancel a booking
+router.patch('/:bookingId/status', auth, host, updateBookingStatus);
 
 module.exports = router;
