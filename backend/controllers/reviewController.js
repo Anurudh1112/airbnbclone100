@@ -56,29 +56,38 @@ exports.addReview = async (req, res) => {
       });
     }
 
-    // Find a confirmed booking belonging to this guest
-    // The checkout date must have passed before a review is allowed
-    const booking = await Booking.findOne({
+    // Find a completed confirmed booking belonging to this guest
+    const eligibleBookings = await Booking.find({
       listing: listingId,
       guest: req.user.id,
       status: 'confirmed',
       endDate: { $lte: new Date() }
-    });
+    }).sort({ endDate: -1 });
 
-    if (!booking) {
+    if (eligibleBookings.length === 0) {
       return res.status(403).json({
         message: 'You can only review a listing after completing a confirmed stay.'
       });
     }
 
-    // Check whether this booking has already been reviewed
-    const existingReview = await Review.findOne({
-      booking: booking._id
-    });
+    // Find a booking that has not already been reviewed
+    const bookingIds = eligibleBookings.map(booking => booking._id);
 
-    if (existingReview) {
+    const existingReviews = await Review.find({
+      booking: { $in: bookingIds }
+    }).select('booking');
+
+    const reviewedBookingIds = new Set(
+      existingReviews.map(review => review.booking.toString())
+    );
+
+    const booking = eligibleBookings.find(
+      item => !reviewedBookingIds.has(item._id.toString())
+    );
+
+    if (!booking) {
       return res.status(400).json({
-        message: 'You have already submitted a review for this booking.'
+        message: 'You have already reviewed all your completed bookings for this listing.'
       });
     }
 

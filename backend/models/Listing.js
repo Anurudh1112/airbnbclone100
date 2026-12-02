@@ -1,22 +1,60 @@
+
 const mongoose = require('mongoose');
 
 const ListingSchema = new mongoose.Schema({
-  title: { type: String, required: true },
-  description: { type: String, required: true },
-  pricePerNight: { type: Number, required: true },
-  location: { type: String, required: true },
-  
-  // Coordinates are crucial for the Module 4 Maps API integration!
-  coordinates: {
-    lat: { type: Number, required: true },
-    lng: { type: Number, required: true }
+  title: {
+    type: String,
+    required: true,
+    trim: true
   },
-  
-  images: [{ type: String }],    // Array of image URLs for the listing grid layout
-  amenities: [{ type: String }], // Array of strings (e.g., ["Wifi", "Pool", "AC"])
-  
-  // This links the listing directly to the User who created it (The Host)
-  host: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true }
+
+  description: {
+    type: String,
+    required: true,
+    trim: true
+  },
+
+  pricePerNight: {
+    type: Number,
+    required: true,
+    min: [0.01, 'Nightly price must be greater than zero'],
+    validate: {
+      validator: Number.isFinite,
+      message: 'Nightly price must be a valid number'
+    }
+  },
+
+  location: {
+    type: String,
+    required: true,
+    trim: true
+  },
+
+  coordinates: {
+    lat: {
+      type: Number,
+      required: true,
+      min: -90,
+      max: 90
+    },
+    lng: {
+      type: Number,
+      required: true,
+      min: -180,
+      max: 180
+    }
+  },
+
+  images: [{ type: String }],
+
+  amenities: [{ type: String }],
+
+  host: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'User',
+    required: true
+  }
+
 }, { timestamps: true });
 
 module.exports = mongoose.model('Listing', ListingSchema);
